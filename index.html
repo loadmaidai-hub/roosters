@@ -26,7 +26,7 @@ main{padding:14px 16px;max-width:100%}
 .chip{display:flex;align-items:center;gap:6px;padding:3px 8px;border:2px solid var(--bd);border-radius:6px;cursor:pointer;background:var(--sf);user-select:none}
 .chip.sel{border-color:var(--ac)}.chip b{display:inline-block;min-width:22px;text-align:center;padding:0 4px;border-radius:4px;color:#222}
 .wrap{overflow-x:auto;border:1px solid var(--bd);border-radius:8px;background:var(--sf)}
-table{border-collapse:collapse;white-space:nowrap}
+table{border-collapse:collapse;white-space:nowrap}#tbl{width:100%}
 th,td{border:1px solid var(--bd);text-align:center;padding:0;height:32px;min-width:34px}
 th{background:var(--sf);font-weight:600}th.we,td.we{background:var(--we)}
 th small{display:block;font-weight:400;color:var(--mu)}
@@ -90,6 +90,7 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
   <button id="prev">◀</button><span style="position:relative"><button id="mbtn" style="min-width:150px;font-weight:600"></button><div id="mpop" hidden></div></span><button id="next">▶</button>
   <span id="badge" class="badge"></span>
   <span style="flex:1"></span>
+  <button id="login" class="noprint" hidden></button>
   <span id="role" class="mu"></span>
   <button id="histbtn" class="noprint" hidden>🕘 ประวัติ</button>
   <button id="viewtog" class="noprint" hidden>ดูฉบับที่อนุมัติ</button>
@@ -138,7 +139,20 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
   <div style="text-align:right;margin-top:10px"><button id="hclose" class="p">ปิด</button></div>
 </dialog>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
+/* ===== ตั้งค่า Firebase: วางค่าจาก Firebase Console ตรงนี้ ===== */
+// Your web app's Firebase configuration
+  const firebaseConfig = {
+    apiKey: "AIzaSyAOcK8WMA1NCkmOigk-1L0s8OkmR6YIWWM",
+    authDomain: "rooster-schedule.firebaseapp.com",
+    projectId: "rooster-schedule",
+    storageBucket: "",
+    messagingSenderId: "",
+    appId: "1:776175101898:web:43202bc3a4d0da82005133"
+  };
 const TH=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const MN=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 const DEF={v:3,hours:176,hMT:9,hFS:8,preparer:'ศศิธร ผุดผ่อน',checker:'',approver:'',staff:[
@@ -157,10 +171,19 @@ const clone=o=>JSON.parse(JSON.stringify(o));
 const strip=s=>JSON.stringify({...s,approvedAt:0});
 
 async function init(){
-  try{const u=await claude.use('user');editor=u?!!(await u.canEdit()):false}catch(e){editor=false}
-  try{db=await claude.use('db')}catch(e){db=null}
+  try{
+    if(!FIREBASE_CONFIG.apiKey||FIREBASE_CONFIG.apiKey.startsWith('YOUR_'))throw new Error('no config');
+    firebase.initializeApp(FIREBASE_CONFIG);window._auth=firebase.auth();db=firebase.firestore();
+    window._user=await new Promise(r=>{const un=_auth.onAuthStateChanged(u=>{un();r(u)})});
+    if(_user){try{await db.doc('rosters/_probe').get();editor=true}catch(e){editor=false}}
+  }catch(e){db=null}
   if(!db){demo=true;editor=true}
-  bind();load();
+  setupLogin();bind();load();
+}
+function setupLogin(){
+  const b=$('login');if(demo||!window._auth){b.hidden=true;return}
+  const u=window._user;b.hidden=false;b.textContent=u?'ออกจากระบบ ('+(u.displayName||u.email)+')':'เข้าสู่ระบบ (ผู้จัดเวร)';
+  b.onclick=async()=>{try{if(u)await _auth.signOut();else await _auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());location.reload()}catch(e){alert('เข้าสู่ระบบไม่สำเร็จ: '+(e.message||e.code))}};
 }
 function load(){
   unsubs.forEach(f=>f());unsubs=[];draftS=null;approvedS=null;viewSnap=null;lastSaved=null;
@@ -285,7 +308,7 @@ $('codes').addEventListener('click',e=>{const i=e.target.dataset.del;if(i!==unde
 async function logHist(type,snap,prev){
   if(!db||demo)return;
   const ch=diff(prev,snap);
-  try{const u=await claude.use('user');const uid=u?await u.id():null;
+  try{const cu=window._user;const uid=cu?(cu.displayName||cu.email):null;
     await db.collection('history').add({month,at:new Date().toISOString(),type,by:uid,nChanges:ch.length,changes:ch.slice(0,300),snapshot:snap})}catch(e){}
 }
 function diff(a,b){
@@ -306,11 +329,9 @@ function diff(a,b){
 async function openHist(){
   const box=$('hlist');box.textContent='กำลังโหลด…';$('hdlg').showModal();
   try{
-    const q=await db.collection('history').where('month','==',month).orderBy('at','desc').limit(300).get();
-    const rows=q.docs.map(d=>d.data());box._rows=rows;
-    const u=await claude.use('user');const ids=[...new Set(rows.map(x=>x.by).filter(Boolean))];
-    const ps=u&&ids.length?await u.profiles(ids):{};
-    box.innerHTML=rows.length?rows.map((x,i)=>`<div class="he"><div><b>${new Date(x.at).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'medium'})}</b> · ${esc((ps[x.by]&&ps[x.by].name)||'ผู้จัดเวร')} · <span class="${x.type==='approved'?'ok':'wn'}">${x.type==='approved'?'อนุมัติ':'แก้ไขฉบับร่าง'}</span></div><details><summary>${x.nChanges||0} รายการเปลี่ยนแปลง</summary><ul>${(x.changes||[]).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></details><button data-v="${i}">ดูฉบับนี้</button> <button data-r="${i}">กู้คืนเป็นฉบับร่าง</button></div>`).join(''):'ยังไม่มีประวัติของเดือนนี้';
+    const q=await db.collection('history').where('month','==',month).get();
+    const rows=q.docs.map(d=>d.data()).sort((a,b)=>a.at<b.at?1:-1).slice(0,300);box._rows=rows;
+    box.innerHTML=rows.length?rows.map((x,i)=>`<div class="he"><div><b>${new Date(x.at).toLocaleString('th-TH',{dateStyle:'medium',timeStyle:'medium'})}</b> · ${esc(x.by||'ผู้จัดเวร')} · <span class="${x.type==='approved'?'ok':'wn'}">${x.type==='approved'?'อนุมัติ':'แก้ไขฉบับร่าง'}</span></div><details><summary>${x.nChanges||0} รายการเปลี่ยนแปลง</summary><ul>${(x.changes||[]).map(c=>`<li>${esc(c)}</li>`).join('')}</ul></details><button data-v="${i}">ดูฉบับนี้</button> <button data-r="${i}">กู้คืนเป็นฉบับร่าง</button></div>`).join(''):'ยังไม่มีประวัติของเดือนนี้';
   }catch(e){box.textContent='โหลดประวัติไม่สำเร็จ: '+(e.message||e.code)}
 }
 $('histbtn').onclick=openHist;$('hclose').onclick=()=>$('hdlg').close();
@@ -342,29 +363,6 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.dd.open').forEach(ddClose)});
 init();
-</script>
-  <script type="module">
-  // Import the functions you need from the SDKs you need
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-  import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
-  // TODO: Add SDKs for Firebase products that you want to use
-  // https://firebase.google.com/docs/web/setup#available-libraries
-
-  // Your web app's Firebase configuration
-  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-  const firebaseConfig = {
-    apiKey: "AIzaSyCxUpOYiUj2P9gknfe6oYTNQUwE_INywxs",
-    authDomain: "roosters-187df.firebaseapp.com",
-    projectId: "roosters-187df",
-    storageBucket: "roosters-187df.firebasestorage.app",
-    messagingSenderId: "281601826091",
-    appId: "1:281601826091:web:c2c61e3c818bf717d7b96e",
-    measurementId: "G-D56Q19ZG4V"
-  };
-
-  // Initialize Firebase
-  const app = initializeApp(firebaseConfig);
-  const analytics = getAnalytics(app);
 </script>
 </body>
 </html>
