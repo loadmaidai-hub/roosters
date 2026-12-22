@@ -146,14 +146,14 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
 <script>
 /* ===== ตั้งค่า Firebase: วางค่าจาก Firebase Console ตรงนี้ ===== */
 // Your web app's Firebase configuration
-  const firebaseConfig = {
-    apiKey: "AIzaSyAOcK8WMA1NCkmOigk-1L0s8OkmR6YIWWM",
-    authDomain: "rooster-schedule.firebaseapp.com",
-    projectId: "rooster-schedule",
-    storageBucket: "",
-    messagingSenderId: "",
-    appId: "1:776175101898:web:43202bc3a4d0da82005133"
-  };
+  const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAOcK8WMA1NCkmOigk-1L0s8OkmR6YIWWM",
+  authDomain: "rooster-schedule.firebaseapp.com",
+  projectId: "rooster-schedule",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: "1:776175101898:web:43202bc3a4d0da82005133"
+};
 const TH=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const MN=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 const DEF={v:3,hours:176,hMT:9,hFS:8,preparer:'ศศิธร ผุดผ่อน',checker:'',approver:'',staff:[
