@@ -43,7 +43,7 @@ dialog::backdrop{background:#0006}
 dialog table input{width:100%;border:0;text-align:left;padding:4px}
 dialog td,dialog th{min-width:0}
 .he{border-bottom:1px solid var(--bd);padding:8px 0}.he ul{margin:4px 0;padding-left:18px;max-height:160px;overflow:auto;font-size:12px}
-#hlist{max-height:60vh;overflow:auto}#hbanner{background:var(--sf);border:1px solid var(--wn);border-radius:8px;padding:8px 12px}
+#hlist{max-height:60vh;overflow:auto}#lockbar,#hbanner{background:var(--sf);border:1px solid var(--wn);border-radius:8px;padding:8px 12px}
 .note{font-size:12px;color:var(--mu);margin-top:8px}
 #mpop{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:264px;background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:14px;box-shadow:0 10px 30px #0004}
 .mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mg button{padding:9px 0;border-radius:8px}
@@ -83,6 +83,7 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
 .n{display:none!important}
 }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body>
 <header>
@@ -96,7 +97,8 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
   <button id="viewtog" class="noprint" hidden>ดูฉบับที่อนุมัติ</button>
   <button id="settings" class="noprint" hidden>⚙ ตั้งค่า</button>
   <button id="approve" class="p noprint" hidden>✔ อนุมัติ</button>
-  <button onclick="print()" class="noprint">พิมพ์</button>
+  <button id="xl" class="noprint">⬇ Excel</button>
+  <button onclick="print()" class="noprint">พิมพ์ / PDF</button>
 </header>
 <main>
   <div id="initerr" hidden style="margin-bottom:10px;padding:8px 12px;border:1px solid #d33;border-radius:8px;color:#d33"></div>
@@ -104,13 +106,20 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
     <label>ชั่วโมงทำงานเดือนนี้ <input type="number" id="hours" min="0" step="1" style="width:calc(4ch + 18px)"> ชม.</label>
     <label>จ–พฤ <input type="number" id="hMT" min="0" step="0.5" style="width:calc(3ch + 18px)"> ชม.</label>
     <label>ศ–อา <input type="number" id="hFS" min="0" step="0.5" style="width:calc(3ch + 18px)"> ชม.</label>
+    <label>ขั้นต่ำ/วัน <input type="number" id="minS" min="0" style="width:calc(2ch + 18px)"> คน</label>
+    <label>ทำงานติดกันไม่เกิน <input type="number" id="maxRun" min="0" style="width:calc(2ch + 18px)"> วัน</label>
+    <label>หยุด (X+P) อย่างน้อย <input type="number" id="minOff" min="0" style="width:calc(2ch + 18px)"> วัน</label>
+    <button id="copyprev">⧉ คัดลอกจากเดือนก่อน</button>
     <button id="addstaff">👥 จัดการพนักงาน</button>
     <span class="mu">เลือกรหัสด้านล่าง แล้วคลิกทีละช่องบนตาราง</span>
   </div>
   <div class="ponly" id="phead"></div>
+  <div class="bar" id="lockbar" hidden></div>
   <div class="bar" id="hbanner" hidden></div>
   <div class="pal" id="pal" style="margin-bottom:10px"></div>
   <div class="wrap"><table id="tbl"></table></div>
+  <div id="warn" class="note" style="margin-bottom:8px"></div>
+  <details id="bal" class="noprint" style="margin-bottom:12px"><summary style="cursor:pointer">📊 วันลาสะสมประจำปี</summary><div id="balbody" class="wrap" style="margin-top:8px"></div></details>
   <div class="sig">
     <div><label>ผู้จัดเวร</label><div class="dd" id="preparer"></div></div>
     <div><label>ผู้ตรวจสอบ</label><div class="dd" id="checker"></div></div>
@@ -123,7 +132,7 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
 
 <dialog id="dlg">
   <h3 style="margin-top:0">ตั้งค่ารหัสเวร</h3>
-  <table style="width:100%"><thead><tr><th>รหัส</th><th>ความหมาย</th><th>สี</th><th>ชม.ที่นับ</th><th>ประเภท</th><th>จัดการ</th></tr></thead><tbody id="codes"></tbody></table>
+  <table style="width:100%"><thead><tr><th>รหัส</th><th>ความหมาย</th><th>สี</th><th>ชม.ที่นับ</th><th>โควตา/ปี (วัน)</th><th>ประเภท</th><th>จัดการ</th></tr></thead><tbody id="codes"></tbody></table>
   <p class="note">ประเภท: work = นับเป็นวันทำงาน, off = วันหยุด (OFF), leave = ลา (V+B+S), public = วันหยุดนักขัตฤกษ์ (P)</p>
   <div style="display:flex;gap:8px;justify-content:space-between"><button id="addcode" class="btn-add">+ เพิ่มรหัส</button><button id="close" class="p">ปิด</button></div>
 </dialog>
@@ -154,9 +163,10 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
   messagingSenderId: "",
   appId: "1:776175101898:web:43202bc3a4d0da82005133"
 };
+const NOTIFY_URL=''; /* วาง URL ของ Apps Script (ลงท้าย /exec) เพื่อเปิดแจ้งเตือน LINE */
 const TH=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const MN=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
-const DEF={v:3,hours:176,hMT:9,hFS:8,preparer:'ศศิธร ผุดผ่อน',checker:'',approver:'',staff:[
+const DEF={v:4,minStaff:0,maxRun:6,minOff:0,hours:176,hMT:9,hFS:8,preparer:'ศศิธร ผุดผ่อน',checker:'',approver:'',staff:[
  {id:'606230',name:'อรนลิน อุลมัย'},{id:'614160',name:'รัชรินทร์ แสงศรี'},{id:'506543',name:'ฟองฝน เสริมศิริมานนท์'},{id:'598788',name:'ศศิธร ผุดผ่อน'}],
  codes:[
  {c:'W',l:'ทำงาน 8.00-17.00',col:'#d9ead3',h:8,g:'work'},
@@ -167,9 +177,10 @@ const DEF={v:3,hours:176,hMT:9,hFS:8,preparer:'ศศิธร ผุดผ่�
  {c:'B',l:'Birthday Leave',col:'#fff2cc',h:8,g:'leave'},
  {c:'S',l:'Sick Leave',col:'#f8e0d3',h:8,g:'leave'}],cells:{}};
 const $=id=>document.getElementById(id);
-let S=null,month=new Date().toISOString().slice(0,7),brush='W',editor=false,db=null,showApproved=false,approvedS=null,draftS=null,unsubs=[],saveT=null,painting=false,demo=false,lastSaved=null,viewSnap=null;
+let S=null,month=new Date().toISOString().slice(0,7),brush='W',editor=false,db=null,showApproved=false,approvedS=null,draftS=null,unsubs=[],saveT=null,painting=false,demo=false,lastSaved=null,viewSnap=null,unlocked={},yc={};
 const clone=o=>JSON.parse(JSON.stringify(o));
-const strip=s=>JSON.stringify({...s,approvedAt:0});
+const stab=o=>Array.isArray(o)?o.map(stab):o&&typeof o==='object'?Object.keys(o).sort().reduce((r,k)=>(r[k]=stab(o[k]),r),{}):o;
+const strip=s=>{const o={...s,approvedAt:0};delete o._loaded;return JSON.stringify(stab(o))};
 
 async function init(){
   try{
@@ -197,7 +208,7 @@ function load(){
   if(editor)sub('rosters/'+month,d=>{if(!saveT&&d)lastSaved=clone(d);if(!draftS||!saveT){draftS=d;refreshView()}});
   setTimeout(()=>{if(!S._loaded)refreshView()},1200);
 }
-function migrate(s){if(!s||s.v>=3)return s;s=clone(s);s.v=3;if(s.hMT==null)s.hMT=9;if(s.hFS==null)s.hFS=8;if(!s.preparer)s.preparer='ศศิธร ผุดผ่อน';(s.codes||[]).forEach(k=>{if((k.g==='public'||k.g==='leave')&&!k.h)k.h=8;if(k.l==='Vacation Live')k.l='Vacation Leave'});return s}
+function migrate(s){if(!s||s.v>=4)return s;s=clone(s);s.v=4;if(s.minStaff==null)s.minStaff=0;if(s.maxRun==null)s.maxRun=6;if(s.minOff==null)s.minOff=0;if(s.hMT==null)s.hMT=9;if(s.hFS==null)s.hFS=8;if(!s.preparer)s.preparer='ศศิธร ผุดผ่อน';(s.codes||[]).forEach(k=>{if((k.g==='public'||k.g==='leave')&&!k.h)k.h=8;if(k.l==='Vacation Live')k.l='Vacation Leave'});return s}
 function fillSel(id,val,ph){const el=$(id);if(document.activeElement===el)return;
   const names=[...new Set(['ศศิธร ผุดผ่อน',...S.staff.map(p=>p.name)])];if(val&&!names.includes(val))names.push(val);
   el.innerHTML=`<option value="">${ph}</option>`+names.map(n=>`<option value="${esc(n)}" ${n===val?'selected':''}>${esc(n)}</option>`).join('')+`<option value="__other">＋ ระบุชื่ออื่น…</option>`}
@@ -208,7 +219,7 @@ function refreshView(){
   if(S)S._loaded=1;render();
 }
 function save(){
-  if(demo||!editor||showApproved||viewSnap)return render();
+  if(demo||!editor||showApproved||viewSnap||isLocked())return render();
   draftS=clone(S);delete draftS._loaded;
   clearTimeout(saveT);saveT=setTimeout(async()=>{const snap=clone(draftS),prev=lastSaved;try{await db.doc('rosters/'+month).set(snap);lastSaved=clone(snap);await logHist('draft',snap,prev)}catch(e){$('note').textContent='บันทึกไม่สำเร็จ: '+(e.message||e.code)}saveT=null},1000);
   render();
@@ -218,7 +229,9 @@ const cd=c=>S.codes.find(x=>x.c===c);
 function render(){
   const{y,m,n}=days();
   $('mbtn').textContent=MN[m-1]+' '+(y+543)+' ▾';
-  const canEdit=editor&&!showApproved&&!viewSnap&&S;
+  const lk=isLocked();
+  $('lockbar').hidden=!lk;if(lk){$('lockbar').innerHTML='🔒 เดือนนี้อนุมัติแล้วและถูกล็อกไว้ <button id="ulk">ปลดล็อกเพื่อแก้ไข</button>';$('ulk').onclick=()=>{unlocked[month]=true;render()}}
+  const canEdit=editor&&!showApproved&&!viewSnap&&!lk&&S;
   $('hbanner').hidden=!viewSnap;$('histbtn').hidden=!editor||demo;
   $('role').textContent=demo?'โหมดทดลอง (ยังไม่แชร์)':editor?'ผู้จัดเวร':'ผู้ดู';
   $('viewtog').hidden=!editor||demo;$('viewtog').textContent=showApproved?'กลับไปแก้ฉบับร่าง':'ดูฉบับที่อนุมัติ';
@@ -234,6 +247,7 @@ function render(){
   if(document.activeElement.id!=='hours')$('hours').value=S.hours;
   if(document.activeElement.id!=='hMT')$('hMT').value=S.hMT;
   if(document.activeElement.id!=='hFS')$('hFS').value=S.hFS;
+  [['minS','minStaff'],['maxRun','maxRun'],['minOff','minOff']].forEach(([i,f])=>{if(document.activeElement.id!==i)$(i).value=S[f]||0});
   
   
   ['preparer','checker','approver'].forEach(f=>$(f).classList.toggle('dis',!canEdit));
@@ -256,9 +270,9 @@ function render(){
       h+=`<td class="c ${w%6==0&&!k?'we':''}" data-p="${i}" data-d="${d}" style="${k?'background:'+k.col:''}">${esc(c)}</td>`}
     const sum=tot+P+L,rlv=sum-S.hours;
     h+=`<td class="n">${tot}</td><td class="n">${P}</td><td class="n">${L}</td><td class="n">${sum}</td><td class="n ${rlv<0?'neg':''}">${rlv}</td><td class="n">${O}</td></tr>`});
-  h+=`<tr class="sum"><td class="st">Work</td><td class="st st2"></td>`;for(let d=1;d<=n;d++)h+=`<td>${wk[d]}</td>`;h+=`<td class="n" colspan="6"></td></tr>`;
+  h+=`<tr class="sum"><td class="st">Work</td><td class="st st2"></td>`;for(let d=1;d<=n;d++)h+=`<td style="${(+S.minStaff||0)&&wk[d]<+S.minStaff?'color:#d33;font-weight:700':''}">${wk[d]}</td>`;h+=`<td class="n" colspan="6"></td></tr>`;
   h+=`<tr class="sum"><td class="st" style="color:#d33">OFF</td><td class="st st2"></td>`;for(let d=1;d<=n;d++)h+=`<td>${of[d]}</td>`;h+=`<td class="n" colspan="6"></td></tr>`;
-  $('tbl').innerHTML=h;
+  $('tbl').innerHTML=h;renderWarn();renderBal();
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function paint(td){if(!td||!td.dataset.p)return;const p=S.staff[td.dataset.p];if(!p)return;const k=p.id+'|'+td.dataset.d;
@@ -266,12 +280,22 @@ function paint(td){if(!td||!td.dataset.p)return;const p=S.staff[td.dataset.p];if
 function bind(){
   $('pal').onclick=e=>{const c=e.target.closest('.chip');if(c&&editor&&!showApproved){brush=c.dataset.c;render()}};
   const t=$('tbl');
-  t.addEventListener('click',e=>{if(!editor||showApproved||viewSnap)return;const td=e.target.closest('td.c');if(td)paint(td)});
+  t.addEventListener('click',e=>{if(!editor||showApproved||viewSnap||isLocked())return;const td=e.target.closest('td.c');if(td)paint(td)});
   t.addEventListener('click',e=>{const r=e.target.closest('[data-rm]');if(r&&confirm('ลบพนักงานคนนี้ออกจากตาราง?')){S.staff.splice(+r.dataset.rm,1);save()}});
   addEventListener('pointerup',()=>painting=false);
   $('hours').oninput=e=>{S.hours=+e.target.value||0;save()};
   $('hMT').oninput=e=>{S.hMT=+e.target.value||0;save()};
   $('hFS').oninput=e=>{S.hFS=+e.target.value||0;save()};
+  [['minS','minStaff'],['maxRun','maxRun'],['minOff','minOff']].forEach(([i,f])=>$(i).oninput=e=>{S[f]=+e.target.value||0;save()});
+  $('xl').onclick=()=>{if(!window.XLSX){alert('โหลดตัวส่งออก Excel ไม่สำเร็จ');return}XLSX.writeFile(XLSX.utils.table_to_book($('tbl'),{raw:true}),'ตารางเวร-'+month+'.xlsx')};
+  $('copyprev').onclick=async()=>{
+    if(demo){alert('ใช้ได้เมื่อเชื่อมต่อฐานข้อมูลแล้ว');return}
+    const{y,m}=days(),d=new Date(y,m-2,1),pm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+    if(Object.keys(S.cells).length&&!confirm('ตารางเดือนนี้มีข้อมูลอยู่ ช่องรหัสทั้งหมดจะถูกล้าง และใช้รายชื่อ/ค่าตั้งต้นจากเดือนก่อนแทน ทำต่อหรือไม่?'))return;
+    let p=null;try{let sn=await db.doc('rosters/'+pm).get();if(!sn.exists)sn=await db.doc('approved/'+pm).get();if(sn.exists)p=migrate(sn.data())}catch(e){}
+    if(!p){alert('ไม่พบข้อมูลของเดือนก่อน');return}
+    const k={staff:p.staff,codes:p.codes,hours:p.hours,hMT:p.hMT,hFS:p.hFS,minStaff:p.minStaff||0,maxRun:p.maxRun==null?6:p.maxRun,minOff:p.minOff||0,preparer:p.preparer||'',checker:p.checker||'',approver:p.approver||''};
+    Object.assign(S,clone(k),{cells:{}});save()};
   ['preparer','checker'].forEach(f=>$(f).onchange=e=>{let v=e.target.value;e.target.blur();if(v==='__other'){v=(prompt('ระบุชื่อ')||'').trim();if(!v){render();return}}S[f]=v;save()});
   
   const staffUI=()=>{$('slist').innerHTML=S.staff.map((p,i)=>`<tr><td>${esc(p.id)}</td><td style="text-align:left">${esc(p.name)}</td><td><button class="btn-del" data-sd="${i}">ลบ</button></td></tr>`).join('')};
@@ -293,7 +317,7 @@ function bind(){
     if(!S.preparer){alert('กรุณาเลือกชื่อผู้จัดเวรก่อนอนุมัติ');return}
     if(!confirm('อนุมัติตารางเดือนนี้? ทุกคนจะเห็นฉบับนี้'))return;
     const a=clone(S);delete a._loaded;a.approvedAt=new Date().toISOString();
-    try{const prev=approvedS;await db.doc('approved/'+month).set(a);approvedS=a;await logHist('approved',a,prev);render()}catch(e){alert('อนุมัติไม่สำเร็จ: '+(e.message||e.code))}};
+    try{const prev=approvedS;await db.doc('approved/'+month).set(a);approvedS=a;unlocked[month]=false;await logHist('approved',a,prev);render();notifyLine(prev?'revised':'approved',a)}catch(e){alert('อนุมัติไม่สำเร็จ: '+(e.message||e.code))}};
   $('settings').onclick=()=>{codesUI();$('dlg').showModal()};
   $('close').onclick=()=>{$('dlg').close();save()};
   $('addcode').onclick=()=>{S.codes.push({c:'N',l:'ใหม่',col:'#dddddd',h:0,g:'work'});codesUI()};
@@ -303,10 +327,10 @@ function codesUI(){
   $('codes').innerHTML=S.codes.map((k,i)=>`<tr><td><input data-i="${i}" data-f="c" value="${esc(k.c)}" maxlength="3" style="width:48px"></td>
   <td><input data-i="${i}" data-f="l" value="${esc(k.l)}"></td><td><input type="color" data-i="${i}" data-f="col" value="${k.col}" style="width:44px;padding:0"></td>
   <td><input type="number" data-i="${i}" data-f="h" value="${k.h}" style="width:60px" ${k.g==='work'?'disabled title="คิดตามวัน จ–พฤ / ศ–อา"':''}></td>
-  <td>${typeDD(i,k.g)}</td>
+  <td>${k.g==='leave'?`<input type="number" data-i="${i}" data-f="q" value="${k.q||0}" style="width:60px">`:'—'}</td><td>${typeDD(i,k.g)}</td>
   <td><button class="btn-del" data-del="${i}">✖</button></td></tr>`).join('');
 }
-$('codes').addEventListener('input',e=>{const t=e.target,k=S.codes[t.dataset.i];if(!k)return;k[t.dataset.f]=t.dataset.f==='h'?+t.value||0:t.value;if(t.dataset.f==='c'&&brush&&!cd(brush))brush=k.c});
+$('codes').addEventListener('input',e=>{const t=e.target,k=S.codes[t.dataset.i];if(!k)return;k[t.dataset.f]=(t.dataset.f==='h'||t.dataset.f==='q')?+t.value||0:t.value;if(t.dataset.f==='c'&&brush&&!cd(brush))brush=k.c});
 $('codes').addEventListener('click',e=>{const i=e.target.dataset.del;if(i!==undefined){S.codes.splice(i,1);codesUI()}});
 async function logHist(type,snap,prev){
   if(!db||demo)return;
@@ -355,6 +379,35 @@ function fillSel(id,val,ph){const el=$(id);if(el.classList.contains('open'))retu
 const TYPES=[['work','นับเป็นวันทำงาน','#b9e8b0'],['off','วันหยุด (OFF)','#cfcfcf'],['leave','ลา (V+M+B+S)','#f5e58a'],['public','วันหยุดนักขัตฤกษ์ (P)','#f5b5b5']];
 function typeDD(i,g){const cur=TYPES.find(t=>t[0]===g)||TYPES[0];
   return `<div class="dd dn" data-i="${i}" data-f="g"><button type="button" class="ddb"><i class="av" style="background:${cur[2]}"></i><span>${cur[0]}</span><span class="car">▾</span></button><div class="ddl" hidden>${TYPES.map(t=>`<div class="ddi ${t[0]===g?'cur':''}" data-v="${t[0]}"><i class="av" style="background:${t[2]}"></i><span>${t[0]} <span class="mu" style="font-weight:400">· ${t[1]}</span></span>${t[0]===g?'<b>✓</b>':''}</div>`).join('')}</div></div>`}
+async function notifyLine(kind,a){
+  if(!NOTIFY_URL||!window._auth||!_auth.currentUser)return;
+  try{const idToken=await _auth.currentUser.getIdToken(),{y,m}=days();
+    await fetch(NOTIFY_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({idToken,kind,monthLabel:MN[m-1]+' '+(y+543),preparer:a.preparer||'',checker:a.checker||'',approver:a.approver||''})});
+    $('note').textContent='ส่งแจ้งเตือนเข้า LINE แล้ว'}catch(e){$('note').textContent='ส่งแจ้งเตือน LINE ไม่สำเร็จ: '+(e.message||e)}
+}
+function isLocked(){return !!(editor&&!demo&&S&&approvedS&&!unlocked[month]&&!showApproved&&!viewSnap&&strip(approvedS)===strip(S))}
+function renderWarn(){
+  const el=$('warn');if(!S||!editor){el.textContent='';return}
+  const{n}=days(),out=[],minS=+S.minStaff||0,maxRun=+S.maxRun||0,minOff=+S.minOff||0;
+  if(minS){const bad=[];for(let d=1;d<=n;d++){let c=0;S.staff.forEach(p=>{const k=cd(S.cells[p.id+'|'+d]);if(k&&k.g==='work')c++});if(c<minS)bad.push(d)}if(bad.length)out.push('คนทำงานน้อยกว่า '+minS+' คน: วันที่ '+bad.join(', '))}
+  S.staff.forEach(p=>{let run=0,st=0,off=0;const fl=d=>{if(maxRun&&run>maxRun)out.push(p.name+' ทำงานติดกัน '+run+' วัน (วันที่ '+st+'–'+(d-1)+')');run=0};
+    for(let d=1;d<=n;d++){const k=cd(S.cells[p.id+'|'+d]);if(k&&(k.g==='off'||k.g==='public'))off++;if(k&&k.g==='work'){if(!run)st=d;run++}else fl(d)}
+    fl(n+1);if(minOff&&off<minOff)out.push(p.name+' มีวันหยุด (X+P) '+off+' วัน น้อยกว่า '+minOff+' วัน')});
+  el.innerHTML=out.length?'⚠ '+out.map(esc).join('<br>⚠ '):'';el.style.color=out.length?'var(--wn)':'';
+}
+async function renderBal(){
+  const el=$('balbody');if(!S){el.innerHTML='';return}
+  const y=days().y,docs={};
+  for(let mm=1;mm<=12;mm++){const key=y+'-'+String(mm).padStart(2,'0');
+    if(key===month){docs[key]=S;continue}
+    if(yc[key]===undefined){yc[key]=null;if(db&&!demo){try{const sn=await db.doc('approved/'+key).get();yc[key]=sn.exists?migrate(sn.data()):null}catch(e){}}}
+    docs[key]=yc[key]}
+  const L=S.codes.filter(k=>k.g==='leave');
+  let h='<table><tr><th class="st">ID</th><th class="st st2">ชื่อ</th>'+L.map(k=>`<th style="min-width:110px">${esc(k.c)}<small>${esc(k.l)}</small></th>`).join('')+'</tr>';
+  S.staff.forEach(p=>{h+=`<tr><td class="st">${esc(p.id)}</td><td class="st st2">${esc(p.name)}</td>`+L.map(k=>{let u=0;Object.values(docs).forEach(dd=>{if(dd)Object.keys(dd.cells||{}).forEach(ck=>{if(ck.startsWith(p.id+'|')&&dd.cells[ck]===k.c)u++})});const q=+k.q||0;return `<td class="${q&&u>q?'neg':''}">${u}${q?' / '+q:''}</td>`}).join('')+'</tr>'});
+  el.innerHTML=h+'</table>';
+  $('bal').querySelector('summary').textContent='📊 วันลาสะสมประจำปี '+(y+543)+' (ใช้ / โควตา)';
+}
 function ddClose(x){x.classList.remove('open');const l=x.querySelector('.ddl'),c=x.querySelector('.car');if(l)l.hidden=true;if(c)c.textContent='▾'}
 document.addEventListener('click',e=>{
   const dd=e.target.closest('.dd');
