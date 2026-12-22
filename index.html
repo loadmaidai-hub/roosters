@@ -99,6 +99,7 @@ th,td{min-width:0;height:20px;font-size:9px}th small{font-size:8px}
   <button onclick="print()" class="noprint">พิมพ์</button>
 </header>
 <main>
+  <div id="initerr" hidden style="margin-bottom:10px;padding:8px 12px;border:1px solid #d33;border-radius:8px;color:#d33"></div>
   <div class="bar" id="hoursbar" hidden>
     <label>ชั่วโมงทำงานเดือนนี้ <input type="number" id="hours" min="0" step="1" style="width:calc(4ch + 18px)"> ชม.</label>
     <label>จ–พฤ <input type="number" id="hMT" min="0" step="0.5" style="width:calc(3ch + 18px)"> ชม.</label>
@@ -176,12 +177,14 @@ async function init(){
     firebase.initializeApp(FIREBASE_CONFIG);window._auth=firebase.auth();db=firebase.firestore();
     window._user=await new Promise(r=>{const un=_auth.onAuthStateChanged(u=>{un();r(u)})});
     if(_user){try{await db.doc('rosters/_probe').get();editor=true}catch(e){editor=false}}
-  }catch(e){db=null}
+  }catch(e){db=null;window._initErr=e;console.error('Firebase init failed',e)}
   if(!db){demo=true;editor=true}
   setupLogin();bind();load();
 }
 function setupLogin(){
-  const b=$('login');if(demo||!window._auth){b.hidden=true;return}
+  const b=$('login'),er=window._initErr;
+  if(er){const m=er.message==='no config'?'ยังไม่ได้ใส่ค่า FIREBASE_CONFIG (ยังเป็น YOUR_...) ข้อมูลจะไม่ถูกบันทึก':'เชื่อมต่อ Firebase ไม่สำเร็จ: '+(er.message||er)+(String(er.message).includes('FIREBASE_CONFIG')?' (ตรวจว่าชื่อตัวแปรเป็น FIREBASE_CONFIG)':'');$('initerr').textContent=m;$('initerr').hidden=false}
+  if(!window._auth){b.hidden=true;return}
   const u=window._user;b.hidden=false;b.textContent=u?'ออกจากระบบ ('+(u.displayName||u.email)+')':'เข้าสู่ระบบ (ผู้จัดเวร)';
   b.onclick=async()=>{try{if(u)await _auth.signOut();else await _auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());location.reload()}catch(e){alert('เข้าสู่ระบบไม่สำเร็จ: '+(e.message||e.code))}};
 }
